@@ -6,6 +6,7 @@ from collections import Counter
 
 from tqdm import tqdm
 import transaction
+from sqlalchemy import text
 from sqlalchemy.orm import joinedload
 from clld.db.meta import DBSession
 from clld.db.models import common
@@ -16,13 +17,8 @@ from clldutils.misc import slug
 from clldutils.jsonlib import load
 from pycldf import Dataset
 
-from pyclics.zenodo import iter_records
-from pyclics.util import iter_subgraphs
-
 import clics
 from clics import models
-
-import clld.__main__
 
 CL_PATTERN = re.compile(r'concepticon\.clld\.org/contributions/(?P<id>.+)')
 csv.field_size_limit(1000000)
@@ -50,7 +46,7 @@ def main(args):
     wl = Dataset.from_metadata(args.cldf.directory / 'Wordlist-metadata.json')
     ds = args.cldf
     # Load concepticon data:
-    concepticon = Dataset.from_metadata('/home/robert/projects/concepticon/concepticon-cldf/cldf/Wordlist-metadata.json')
+    concepticon = Dataset.from_metadata(args.cldf.directory.parent.parent / 'concepticon-cldf/cldf/Wordlist-metadata.json')
 
     dataset = common.Dataset(
         id=clics.__name__,
@@ -270,7 +266,7 @@ def prime_cache(args):
         g.update_jsondata(graph=g.__json__(args.env['request']))
 
     lang_counts = {
-        r[0]: (r[1], r[2]) for r in DBSession.execute("""\
+        r[0]: (r[1], r[2]) for r in DBSession.execute(text("""\
 select
     vs.contribution_pk, count(distinct l.glottocode), count(distinct l.family_name)
 from
@@ -278,10 +274,10 @@ from
 where
     vs.language_pk = l.pk
 group by
-    vs.contribution_pk""")}
+    vs.contribution_pk"""))}
     concept_counts = {
-        r[0]: r[1] for r in DBSession.execute(
-        "select contribution_pk, count(distinct parameter_pk) from valueset group by contribution_pk")}
+        r[0]: r[1] for r in DBSession.execute(text(
+        "select contribution_pk, count(distinct parameter_pk) from valueset group by contribution_pk"))}
     for ds in DBSession.query(models.ClicsDataset).options(joinedload(models.ClicsDataset.doculects)):
         ds.count_varieties = len(ds.doculects)
         ds.count_concepts = concept_counts[ds.pk]
